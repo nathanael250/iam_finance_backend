@@ -12,5 +12,8 @@ public class RoleResponse {
     private Long id;
     private String name;
     private String description;
+    private Boolean systemRole;
+    private Boolean active;
     private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
 }

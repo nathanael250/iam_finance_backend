@@ -83,7 +83,7 @@ public class LoanDueServiceImpl implements LoanDueService {
     @Transactional(readOnly = true)
     public PageResponse<LoanDueResponse> getPastMaturityDateLoans(int page, int size) {
         List<Long> loanIds = loanRepository.findLoanIdsPastMaturityDate(ACTIVE_LOAN_STATUSES, LocalDate.now());
-        return buildPageResponse(loanIds, page, size);
+        return buildPageResponse(loanIds, page, size, true);
     }
 
     @Override
@@ -136,7 +136,7 @@ public class LoanDueServiceImpl implements LoanDueService {
     @Transactional(readOnly = true)
     public List<LoanDueResponse> getPastMaturityDateLoansSummary() {
         List<Long> loanIds = loanRepository.findLoanIdsPastMaturityDate(ACTIVE_LOAN_STATUSES, LocalDate.now());
-        return buildDueResponses(loanIds);
+        return buildDueResponses(loanIds, true);
     }
 
     @Override
@@ -158,6 +158,10 @@ public class LoanDueServiceImpl implements LoanDueService {
     }
 
     private PageResponse<LoanDueResponse> buildPageResponse(List<Long> loanIds, int page, int size) {
+        return buildPageResponse(loanIds, page, size, false);
+    }
+
+    private PageResponse<LoanDueResponse> buildPageResponse(List<Long> loanIds, int page, int size, boolean pastMaturity) {
         if (loanIds.isEmpty()) {
             return PageResponse.from(Page.empty(PageRequest.of(page, size)), List.of());
         }
@@ -166,11 +170,15 @@ public class LoanDueServiceImpl implements LoanDueService {
         int end = Math.min(start + pageable.getPageSize(), loanIds.size());
         List<Long> pagedIds = loanIds.subList(start, end);
         Page<Long> pagedLoanIds = new PageImpl<>(pagedIds, pageable, loanIds.size());
-        List<LoanDueResponse> content = buildDueResponses(pagedIds);
+        List<LoanDueResponse> content = buildDueResponses(pagedIds, pastMaturity);
         return PageResponse.from(pagedLoanIds, content);
     }
 
     private List<LoanDueResponse> buildDueResponses(List<Long> loanIds) {
+        return buildDueResponses(loanIds, false);
+    }
+
+    private List<LoanDueResponse> buildDueResponses(List<Long> loanIds, boolean pastMaturity) {
         List<Loan> loans = loanRepository.findAllById(loanIds);
         Map<Long, List<LoanRepaymentSchedule>> schedulesByLoanId = loanRepaymentScheduleRepository
                 .findAllById(
@@ -185,12 +193,12 @@ public class LoanDueServiceImpl implements LoanDueService {
         List<LoanDueResponse> responses = new ArrayList<>();
         for (Loan loan : loans) {
             List<LoanRepaymentSchedule> schedules = schedulesByLoanId.getOrDefault(loan.getId(), List.of());
-            responses.add(buildDueResponse(loan, schedules));
+            responses.add(buildDueResponse(loan, schedules, pastMaturity));
         }
         return responses;
     }
 
-    private LoanDueResponse buildDueResponse(Loan loan, List<LoanRepaymentSchedule> schedules) {
+    private LoanDueResponse buildDueResponse(Loan loan, List<LoanRepaymentSchedule> schedules, boolean pastMaturity) {
         LoanDueResponse response = new LoanDueResponse();
         response.setLoanId(loan.getId());
         response.setLoanNumber(loan.getLoanNumber());
@@ -217,12 +225,18 @@ public class LoanDueServiceImpl implements LoanDueService {
 
         for (LoanRepaymentSchedule schedule : schedules) {
             if (schedule.getStatus() == ScheduleStatus.PAID) continue;
-            BigDecimal remaining = schedule.getTotalDue().subtract(schedule.getTotalPaid());
+            BigDecimal remaining = defaultZero(schedule.getTotalDue()).subtract(defaultZero(schedule.getTotalPaid()));
+            boolean scheduleIsPastMaturity = pastMaturity
+                    && loan.getMaturityDate() != null
+                    && loan.getMaturityDate().isBefore(today);
 
-            if (schedule.getDueDate().isBefore(today)) {
+            if (schedule.getDueDate().isBefore(today) || scheduleIsPastMaturity) {
                 overdueCount++;
                 overdueAmount = overdueAmount.add(remaining);
-                int computedDaysOverdue = (int) ChronoUnit.DAYS.between(schedule.getDueDate(), today);
+                LocalDate overdueFromDate = scheduleIsPastMaturity && loan.getMaturityDate().isBefore(schedule.getDueDate())
+                        ? loan.getMaturityDate()
+                        : schedule.getDueDate();
+                int computedDaysOverdue = (int) ChronoUnit.DAYS.between(overdueFromDate, today);
                 if (computedDaysOverdue > maxDaysOverdue) maxDaysOverdue = computedDaysOverdue;
             } else if (nextDue == null || schedule.getDueDate().isBefore(nextDue.getDueDate())) {
                 nextDue = schedule;
@@ -233,13 +247,17 @@ public class LoanDueServiceImpl implements LoanDueService {
         response.setOverdueAmount(overdueAmount);
         response.setDaysOverdue(maxDaysOverdue);
 
-        if (nextDue != null) {
+        if (!pastMaturity && nextDue != null) {
             response.setNextDueInstallmentNumber(nextDue.getInstallmentNumber());
             response.setNextDueDate(nextDue.getDueDate());
-            response.setNextDueAmount(nextDue.getTotalDue().subtract(nextDue.getTotalPaid()));
+            response.setNextDueAmount(defaultZero(nextDue.getTotalDue()).subtract(defaultZero(nextDue.getTotalPaid())));
         }
 
         return response;
+    }
+
+    private BigDecimal defaultZero(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 
     @Override

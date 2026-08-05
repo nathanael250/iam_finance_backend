@@ -22,6 +22,7 @@ public class LoanGuarantorResponse {
     private String occupation;
     private String employerName;
     private String relationshipToBorrower;
+    private String status;
     private String photo;
     private String description;
     private String file;

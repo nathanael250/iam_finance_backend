@@ -9,6 +9,7 @@ import org.example.iam_charity_backend.loans.dto.response.LoanApprovalHistoryRes
 import org.example.iam_charity_backend.loans.dto.response.LoanDisbursementResponse;
 import org.example.iam_charity_backend.loans.dto.response.LoanRepaymentScheduleResponse;
 import org.example.iam_charity_backend.loans.dto.response.LoanResponse;
+import org.example.iam_charity_backend.loans.dto.response.LoanTermsResponse;
 import org.example.iam_charity_backend.loans.dto.response.NextLoanNumberResponse;
 import org.example.iam_charity_backend.loans.service.LoanDisbursementService;
 import org.example.iam_charity_backend.loans.service.LoanService;
@@ -76,6 +77,14 @@ public class LoanController {
         ));
     }
 
+    @GetMapping("/{id}/terms")
+    public ResponseEntity<ApiResponse<LoanTermsResponse>> getLoanTerms(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Loan terms retrieved successfully",
+                loanService.getLoanTerms(id)
+        ));
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse<LoanResponse>> updateLoan(
             @PathVariable Long id,
@@ -123,6 +132,17 @@ public class LoanController {
         return ResponseEntity.ok(ApiResponse.success(
                 "Loan rejected successfully",
                 loanService.rejectLoan(id, request)
+        ));
+    }
+
+    @PostMapping("/{id}/return")
+    public ResponseEntity<ApiResponse<LoanResponse>> returnLoanForCorrection(
+            @PathVariable Long id,
+            @RequestBody LoanStatusActionRequest request
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Loan returned for correction successfully",
+                loanService.returnLoanForCorrection(id, request)
         ));
     }
 

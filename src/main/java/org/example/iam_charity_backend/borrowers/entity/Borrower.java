@@ -22,6 +22,7 @@ import org.example.iam_charity_backend.borrowers.entity.converter.BorrowerTitleC
 import org.example.iam_charity_backend.borrowers.entity.converter.MaritalStatusConverter;
 import org.example.iam_charity_backend.borrowers.entity.converter.WorkingStatusConverter;
 import org.example.iam_charity_backend.branches.entity.Branch;
+import org.example.iam_charity_backend.loan_officers.entity.LoanOfficer;
 import org.example.iam_charity_backend.users.entity.User;
 
 import java.math.BigDecimal;
@@ -131,8 +132,8 @@ public class Borrower {
     private BorrowerStatus status = BorrowerStatus.PENDING_APPROVAL;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "assigned_officer")
-    private User assignedOfficer;
+    @JoinColumn(name = "assigned_loan_officer_id")
+    private LoanOfficer assignedOfficer;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by")

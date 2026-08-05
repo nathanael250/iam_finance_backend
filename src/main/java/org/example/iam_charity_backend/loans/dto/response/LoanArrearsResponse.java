@@ -23,7 +23,12 @@ public class LoanArrearsResponse {
     private BigDecimal disbursedAmount;
     private String currency;
     private LocalDate maturityDate;
+    private LocalDate oldestUnpaidDueDate;
     private Integer missedInstallments;
+    private BigDecimal overduePrincipal;
+    private BigDecimal overdueInterest;
+    private BigDecimal overdueFees;
+    private BigDecimal overduePenalties;
     private BigDecimal totalArrearsAmount;
     private Integer daysInArrears;
     private BigDecimal totalOutstandingBalance;

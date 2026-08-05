@@ -1,6 +1,7 @@
 package org.example.iam_charity_backend.loans.service;
 
 import org.example.iam_charity_backend.loans.entity.Loan;
+import org.example.iam_charity_backend.loans.entity.Loan.LoanStatus;
 import org.example.iam_charity_backend.loans.entity.LoanRepaymentSchedule;
 import org.example.iam_charity_backend.loans.repository.LoanRepaymentScheduleRepository;
 import org.example.iam_charity_backend.loans.repository.LoanRepository;
@@ -32,6 +33,9 @@ public class LoanDataMigration implements CommandLineRunner {
         List<Loan> loans = loanRepository.findAll();
         int updated = 0;
         for (Loan loan : loans) {
+            if (!hasFinalRepaymentSchedule(loan)) {
+                continue;
+            }
             List<LoanRepaymentSchedule> schedules = scheduleRepository.findByLoanIdOrderByInstallmentNumberAsc(loan.getId());
 
             BigDecimal totalPrincipalPaid = BigDecimal.ZERO;
@@ -77,5 +81,13 @@ public class LoanDataMigration implements CommandLineRunner {
             }
         }
         log.info("Loan data migration complete: {}/{} loans updated", updated, loans.size());
+    }
+
+    private boolean hasFinalRepaymentSchedule(Loan loan) {
+        return loan.getStatus() == LoanStatus.DISBURSED
+                || loan.getStatus() == LoanStatus.ACTIVE
+                || loan.getStatus() == LoanStatus.COMPLETED
+                || loan.getStatus() == LoanStatus.DEFAULTED
+                || loan.getStatus() == LoanStatus.WRITTEN_OFF;
     }
 }

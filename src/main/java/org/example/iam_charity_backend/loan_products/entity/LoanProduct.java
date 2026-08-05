@@ -16,7 +16,6 @@ import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
-import org.example.iam_charity_backend.loan_products.entity.converter.FeeTypeConverter;
 import org.example.iam_charity_backend.loan_products.entity.converter.InterestCalculationMethodConverter;
 import org.example.iam_charity_backend.loan_products.entity.converter.RepaymentFrequencyConverter;
 import org.example.iam_charity_backend.loan_products.entity.converter.TermUnitConverter;
@@ -77,32 +76,6 @@ public class LoanProduct {
     @Convert(converter = RepaymentFrequencyConverter.class)
     @Column(nullable = false, length = 20)
     private RepaymentFrequency defaultFrequency = RepaymentFrequency.MONTHLY;
-
-    @Convert(converter = FeeTypeConverter.class)
-    @Column(nullable = false, length = 30)
-    private FeeType applicationFeeType = FeeType.PERCENTAGE;
-
-    @Column(precision = 5, scale = 2)
-    private BigDecimal applicationFeeRate;
-
-    @Column(precision = 15, scale = 2)
-    private BigDecimal applicationFeeFixed;
-
-    @Convert(converter = FeeTypeConverter.class)
-    @Column(nullable = false, length = 30)
-    private FeeType disbursementFeeType = FeeType.PERCENTAGE;
-
-    @Column(precision = 5, scale = 2)
-    private BigDecimal disbursementFeeRate;
-
-    @Column(precision = 15, scale = 2)
-    private BigDecimal disbursementFeeFixed;
-
-    @Column(nullable = false)
-    private Boolean requiresCollateral = false;
-
-    @Column(nullable = false)
-    private Boolean requiresGuarantor = false;
 
     @Column(nullable = false)
     private Boolean isActive = true;
@@ -233,30 +206,4 @@ public class LoanProduct {
         }
     }
 
-    public enum FeeType {
-        PERCENTAGE("percentage"),
-        FIXED_AMOUNT("fixed_amount");
-
-        private final String databaseValue;
-
-        FeeType(String databaseValue) {
-            this.databaseValue = databaseValue;
-        }
-
-        public String getDatabaseValue() {
-            return databaseValue;
-        }
-
-        public static FeeType fromDatabaseValue(String databaseValue) {
-            if (databaseValue == null) {
-                return null;
-            }
-            for (FeeType feeType : values()) {
-                if (feeType.databaseValue.equalsIgnoreCase(databaseValue)) {
-                    return feeType;
-                }
-            }
-            throw new IllegalArgumentException("Unknown fee type: " + databaseValue);
-        }
-    }
 }

@@ -116,17 +116,29 @@ public class LoanArrearsServiceImpl implements LoanArrearsService {
 
         LocalDate today = LocalDate.now();
         int missedCount = 0;
+        LocalDate oldestUnpaidDueDate = null;
+        BigDecimal overduePrincipal = BigDecimal.ZERO;
+        BigDecimal overdueInterest = BigDecimal.ZERO;
+        BigDecimal overdueFees = BigDecimal.ZERO;
+        BigDecimal overduePenalties = BigDecimal.ZERO;
         BigDecimal totalArrears = BigDecimal.ZERO;
         BigDecimal totalOutstanding = BigDecimal.ZERO;
         int maxDaysInArrears = 0;
 
         for (LoanRepaymentSchedule schedule : schedules) {
-            BigDecimal remaining = schedule.getTotalDue().subtract(schedule.getTotalPaid());
+            BigDecimal remaining = defaultZero(schedule.getTotalDue()).subtract(defaultZero(schedule.getTotalPaid()));
             totalOutstanding = totalOutstanding.add(remaining);
 
             if (schedule.getDueDate().isBefore(today) && schedule.getStatus() != ScheduleStatus.PAID) {
                 missedCount++;
                 totalArrears = totalArrears.add(remaining);
+                overduePrincipal = overduePrincipal.add(defaultZero(schedule.getPrincipalDue()).subtract(defaultZero(schedule.getPrincipalPaid())));
+                overdueInterest = overdueInterest.add(defaultZero(schedule.getInterestDue()).subtract(defaultZero(schedule.getInterestPaid())));
+                overdueFees = overdueFees.add(defaultZero(schedule.getFeesDue()).subtract(defaultZero(schedule.getFeesPaid())));
+                overduePenalties = overduePenalties.add(defaultZero(schedule.getPenaltyAmount()).subtract(defaultZero(schedule.getPenaltyPaid())));
+                if (oldestUnpaidDueDate == null || schedule.getDueDate().isBefore(oldestUnpaidDueDate)) {
+                    oldestUnpaidDueDate = schedule.getDueDate();
+                }
                 int daysInArrears = (int) ChronoUnit.DAYS.between(schedule.getDueDate(), today);
                 if (daysInArrears > maxDaysInArrears) {
                     maxDaysInArrears = daysInArrears;
@@ -134,11 +146,20 @@ public class LoanArrearsServiceImpl implements LoanArrearsService {
             }
         }
 
+        response.setOldestUnpaidDueDate(oldestUnpaidDueDate);
         response.setMissedInstallments(missedCount);
+        response.setOverduePrincipal(overduePrincipal.max(BigDecimal.ZERO));
+        response.setOverdueInterest(overdueInterest.max(BigDecimal.ZERO));
+        response.setOverdueFees(overdueFees.max(BigDecimal.ZERO));
+        response.setOverduePenalties(overduePenalties.max(BigDecimal.ZERO));
         response.setTotalArrearsAmount(totalArrears);
         response.setDaysInArrears(maxDaysInArrears);
         response.setTotalOutstandingBalance(totalOutstanding);
 
         return response;
+    }
+
+    private BigDecimal defaultZero(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 }

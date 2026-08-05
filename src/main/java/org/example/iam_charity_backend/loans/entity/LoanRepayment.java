@@ -15,6 +15,7 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
+import org.example.iam_charity_backend.chart_of_accounts.entity.ChartOfAccount;
 import org.example.iam_charity_backend.loans.entity.converter.PaymentMethodConverter;
 import org.example.iam_charity_backend.users.entity.User;
 
@@ -56,6 +57,9 @@ public class LoanRepayment {
     @Column(name = "interest_paid", nullable = false, precision = 15, scale = 2)
     private BigDecimal interestPaid = BigDecimal.ZERO;
 
+    @Column(name = "fees_paid", precision = 15, scale = 2)
+    private BigDecimal feesPaid = BigDecimal.ZERO;
+
     @Column(name = "penalty_paid", precision = 15, scale = 2)
     private BigDecimal penaltyPaid = BigDecimal.ZERO;
 
@@ -65,6 +69,13 @@ public class LoanRepayment {
 
     @Column(name = "reference_number", length = 100)
     private String referenceNumber;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "received_account_id")
+    private ChartOfAccount receivedAccount;
+
+    @Column(name = "accounting_journal_id")
+    private Long accountingJournalId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "received_by", nullable = false)

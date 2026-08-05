@@ -8,4 +8,6 @@ import java.util.List;
 public interface CollateralDocumentRepository extends JpaRepository<CollateralDocument, Long> {
 
     List<CollateralDocument> findByCollateralIdOrderByUploadedAtDesc(Long collateralId);
+
+    void deleteByCollateralId(Long collateralId);
 }

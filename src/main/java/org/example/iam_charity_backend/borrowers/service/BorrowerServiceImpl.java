@@ -12,6 +12,9 @@ import org.example.iam_charity_backend.common.exception.BadRequestException;
 import org.example.iam_charity_backend.common.exception.ResourceNotFoundException;
 import org.example.iam_charity_backend.common.pagination.PaginationUtils;
 import org.example.iam_charity_backend.common.response.PageResponse;
+import org.example.iam_charity_backend.loan_officers.entity.LoanOfficer;
+import org.example.iam_charity_backend.loan_officers.repository.LoanOfficerRepository;
+import org.example.iam_charity_backend.number_sequences.service.NumberSequenceService;
 import org.example.iam_charity_backend.users.entity.User;
 import org.example.iam_charity_backend.users.repository.UserRepository;
 import org.springframework.data.domain.Page;
@@ -26,31 +29,41 @@ public class BorrowerServiceImpl implements BorrowerService {
     private final BorrowerRepository borrowerRepository;
     private final BranchRepository branchRepository;
     private final UserRepository userRepository;
+    private final LoanOfficerRepository loanOfficerRepository;
     private final BorrowerMapper borrowerMapper;
+    private final NumberSequenceService numberSequenceService;
 
     public BorrowerServiceImpl(
             BorrowerRepository borrowerRepository,
             BranchRepository branchRepository,
             UserRepository userRepository,
-            BorrowerMapper borrowerMapper
+            LoanOfficerRepository loanOfficerRepository,
+            BorrowerMapper borrowerMapper,
+            NumberSequenceService numberSequenceService
     ) {
         this.borrowerRepository = borrowerRepository;
         this.branchRepository = branchRepository;
         this.userRepository = userRepository;
+        this.loanOfficerRepository = loanOfficerRepository;
         this.borrowerMapper = borrowerMapper;
+        this.numberSequenceService = numberSequenceService;
     }
 
     @Override
     @Transactional
     public BorrowerResponse createBorrower(CreateBorrowerRequest request) {
         validateCreateRequest(request);
-        if (borrowerRepository.existsByClientNumber(request.getClientNumber())) {
+
+        String clientNumber = request.getClientNumber();
+        if (!hasText(clientNumber)) {
+            clientNumber = generateUniqueClientNumber();
+        } else if (borrowerRepository.existsByClientNumber(clientNumber)) {
             throw new BadRequestException("Borrower client number already exists");
         }
 
         Borrower borrower = new Borrower();
         borrower.setBranch(findBranchById(request.getBranchId()));
-        borrower.setClientNumber(request.getClientNumber());
+        borrower.setClientNumber(clientNumber);
         borrower.setTitle(request.getTitle());
         borrower.setFirstName(request.getFirstName());
         borrower.setMiddleName(request.getMiddleName());
@@ -80,7 +93,7 @@ public class BorrowerServiceImpl implements BorrowerService {
         if (request.getStatus() != null) {
             borrower.setStatus(request.getStatus());
         }
-        borrower.setAssignedOfficer(findUserById(request.getAssignedOfficerId()));
+        borrower.setAssignedOfficer(findLoanOfficerById(request.getAssignedOfficerId()));
         borrower.setCreatedBy(findUserById(request.getCreatedById()));
 
         return borrowerMapper.toResponse(borrowerRepository.save(borrower));
@@ -190,7 +203,7 @@ public class BorrowerServiceImpl implements BorrowerService {
             borrower.setStatus(request.getStatus());
         }
         if (request.getAssignedOfficerId() != null) {
-            borrower.setAssignedOfficer(findUserById(request.getAssignedOfficerId()));
+            borrower.setAssignedOfficer(findLoanOfficerById(request.getAssignedOfficerId()));
         }
         if (request.getCreatedById() != null) {
             borrower.setCreatedBy(findUserById(request.getCreatedById()));
@@ -226,12 +239,17 @@ public class BorrowerServiceImpl implements BorrowerService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
     }
 
+    private LoanOfficer findLoanOfficerById(Long loanOfficerId) {
+        if (loanOfficerId == null) {
+            return null;
+        }
+        return loanOfficerRepository.findById(loanOfficerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Loan officer not found"));
+    }
+
     private void validateCreateRequest(CreateBorrowerRequest request) {
         if (request == null) {
             throw new BadRequestException("Borrower request is required");
-        }
-        if (!hasText(request.getClientNumber())) {
-            throw new BadRequestException("Borrower client number is required");
         }
         if (!hasText(request.getFirstName())) {
             throw new BadRequestException("Borrower first name is required");
@@ -268,6 +286,20 @@ public class BorrowerServiceImpl implements BorrowerService {
         if (request.getMobile() != null && !hasText(request.getMobile())) {
             throw new BadRequestException("Borrower mobile cannot be empty");
         }
+    }
+
+    private String generateUniqueClientNumber() {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            String clientNumber = numberSequenceService.generate(
+                    NumberSequenceService.BORROWER_SEQUENCE,
+                    null,
+                    null
+            );
+            if (!borrowerRepository.existsByClientNumber(clientNumber)) {
+                return clientNumber;
+            }
+        }
+        throw new BadRequestException("Unable to generate a unique client number");
     }
 
     private boolean hasText(String value) {

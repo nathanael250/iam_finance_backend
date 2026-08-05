@@ -17,6 +17,9 @@ public class LoanDisbursementResponse {
     private BigDecimal amount;
     private LocalDateTime disbursementDate;
     private DisbursementPaymentMethod paymentMethod;
+    private Long sourceAccountId;
+    private String sourceAccountName;
+    private Long accountingJournalId;
     private String referenceNumber;
     private String notes;
     private Long disbursedById;

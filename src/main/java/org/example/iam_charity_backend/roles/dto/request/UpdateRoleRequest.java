@@ -9,4 +9,5 @@ public class UpdateRoleRequest {
 
     private String name;
     private String description;
+    private Boolean active;
 }

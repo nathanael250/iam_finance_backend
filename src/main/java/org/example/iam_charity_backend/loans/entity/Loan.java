@@ -26,6 +26,7 @@ import org.example.iam_charity_backend.loan_products.entity.converter.RepaymentF
 import org.example.iam_charity_backend.loans.entity.converter.EconomicSectorConverter;
 import org.example.iam_charity_backend.loans.entity.converter.LoanStatusConverter;
 import org.example.iam_charity_backend.disbursers.entity.Disburser;
+import org.example.iam_charity_backend.loan_officers.entity.LoanOfficer;
 import org.example.iam_charity_backend.users.entity.User;
 
 import java.math.BigDecimal;
@@ -57,8 +58,8 @@ public class Loan {
     @JoinColumn(name = "borrower_id", nullable = false)
     private Borrower borrower;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "loan_product_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "loan_product_id")
     private LoanProduct loanProduct;
 
     @Column(nullable = false, length = 30)
@@ -74,7 +75,7 @@ public class Loan {
     @Column(nullable = false, length = 30)
     private EconomicSector economicSector = EconomicSector.OTHER;
 
-    @Column(nullable = false, precision = 15, scale = 2)
+    @Column(precision = 15, scale = 2)
     private BigDecimal appliedAmount;
 
     @Column(precision = 15, scale = 2)
@@ -83,7 +84,7 @@ public class Loan {
     @Column(precision = 15, scale = 2)
     private BigDecimal disbursedAmount;
 
-    @Column(nullable = false, precision = 5, scale = 2)
+    @Column(precision = 5, scale = 2)
     private BigDecimal interestRate;
 
     @Convert(converter = InterestCalculationMethodConverter.class)
@@ -103,26 +104,38 @@ public class Loan {
 
     @Convert(converter = LoanStatusConverter.class)
     @Column(nullable = false, length = 30)
-    private LoanStatus status = LoanStatus.PENDING;
+    private LoanStatus status = LoanStatus.DRAFT;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "loan_officer_id")
-    private User loanOfficer;
+    private LoanOfficer loanOfficer;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "approved_by")
     private User approvedBy;
 
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "submitted_by")
+    private User submittedBy;
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "disbursed_by")
     private Disburser disbursedBy;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "returned_by")
+    private User returnedBy;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime applicationDate;
 
     private LocalDateTime approvalDate;
 
+    private LocalDateTime submittedAt;
+
     private LocalDateTime disbursementDate;
+
+    private LocalDateTime returnedAt;
 
     private LocalDate firstRepaymentDate;
 
@@ -148,6 +161,9 @@ public class Loan {
 
     @Column(columnDefinition = "TEXT")
     private String notes;
+
+    @Column(columnDefinition = "TEXT")
+    private String returnReason;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -203,8 +219,11 @@ public class Loan {
     }
 
     public enum LoanStatus {
+        DRAFT("draft"),
         PENDING("pending"),
+        PENDING_APPROVAL("pending_approval"),
         UNDER_REVIEW("under_review"),
+        RETURNED("returned"),
         APPROVED("approved"),
         DISBURSED("disbursed"),
         ACTIVE("active"),

@@ -23,6 +23,9 @@ public class RoleMapper {
         if (request.getDescription() != null) {
             role.setDescription(request.getDescription());
         }
+        if (request.getActive() != null) {
+            role.setActive(request.getActive());
+        }
     }
 
     public RoleResponse toResponse(Role role) {
@@ -30,7 +33,10 @@ public class RoleMapper {
         response.setId(role.getId());
         response.setName(role.getName());
         response.setDescription(role.getDescription());
+        response.setSystemRole(role.getSystemRole());
+        response.setActive(role.getActive());
         response.setCreatedAt(role.getCreatedAt());
+        response.setUpdatedAt(role.getUpdatedAt());
         return response;
     }
 }

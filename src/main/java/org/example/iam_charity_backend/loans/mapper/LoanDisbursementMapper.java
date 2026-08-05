@@ -15,6 +15,11 @@ public class LoanDisbursementMapper {
         response.setAmount(disbursement.getAmount());
         response.setDisbursementDate(disbursement.getDisbursementDate());
         response.setPaymentMethod(disbursement.getPaymentMethod());
+        if (disbursement.getSourceAccount() != null) {
+            response.setSourceAccountId(disbursement.getSourceAccount().getId());
+            response.setSourceAccountName(disbursement.getSourceAccount().getName());
+        }
+        response.setAccountingJournalId(disbursement.getAccountingJournalId());
         response.setReferenceNumber(disbursement.getReferenceNumber());
         response.setNotes(disbursement.getNotes());
         response.setDisbursedById(disbursement.getDisbursedBy().getId());

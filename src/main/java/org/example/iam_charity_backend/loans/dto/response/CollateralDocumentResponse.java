@@ -11,7 +11,7 @@ public class CollateralDocumentResponse {
 
     private Long id;
     private Long collateralId;
-    private String documentType;
+    private String documentName;
     private String originalFileName;
     private String filePath;
     private String mimeType;

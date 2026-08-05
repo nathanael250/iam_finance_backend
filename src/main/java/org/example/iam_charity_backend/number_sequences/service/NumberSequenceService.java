@@ -12,6 +12,7 @@ public interface NumberSequenceService {
     String LOAN_SEQUENCE = "LOAN";
     String RECEIPT_SEQUENCE = "RECEIPT";
     String COLLATERAL_SEQUENCE = "COLLATERAL";
+    String BORROWER_SEQUENCE = "BORROWER";
 
     NumberSequenceResponse create(CreateNumberSequenceRequest request);
 

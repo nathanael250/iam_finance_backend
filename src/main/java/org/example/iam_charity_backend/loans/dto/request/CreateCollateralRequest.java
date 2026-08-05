@@ -19,6 +19,7 @@ public class CreateCollateralRequest {
     private LocalDate valuationDate;
     private String conditionStatus;
     private String description;
+    private String collateralImagePath;
 
     @JsonAlias("asset_details")
     private Map<String, Object> assetDetails;

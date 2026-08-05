@@ -14,6 +14,7 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
+import org.example.iam_charity_backend.chart_of_accounts.entity.ChartOfAccount;
 import org.example.iam_charity_backend.loans.entity.converter.DisbursementPaymentMethodConverter;
 import org.example.iam_charity_backend.users.entity.User;
 
@@ -47,6 +48,13 @@ public class LoanDisbursement {
 
     @Column(name = "reference_number", length = 100)
     private String referenceNumber;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "source_account_id")
+    private ChartOfAccount sourceAccount;
+
+    @Column(name = "accounting_journal_id")
+    private Long accountingJournalId;
 
     @Column(columnDefinition = "TEXT")
     private String notes;

@@ -31,8 +31,8 @@ public class CollateralDocument {
     @JoinColumn(name = "collateral_id", nullable = false)
     private Collateral collateral;
 
-    @Column(name = "document_type", nullable = false, length = 100)
-    private String documentType;
+    @Column(name = "document_name", nullable = false, length = 255)
+    private String documentName;
 
     @Column(name = "original_file_name", nullable = false, length = 255)
     private String originalFileName;

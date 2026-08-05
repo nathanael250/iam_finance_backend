@@ -2,7 +2,6 @@ package org.example.iam_charity_backend.loan_products.dto.request;
 
 import lombok.Getter;
 import lombok.Setter;
-import org.example.iam_charity_backend.loan_products.entity.LoanProduct.FeeType;
 import org.example.iam_charity_backend.loan_products.entity.LoanProduct.InterestCalculationMethod;
 import org.example.iam_charity_backend.loan_products.entity.LoanProduct.RepaymentFrequency;
 import org.example.iam_charity_backend.loan_products.entity.LoanProduct.TermUnit;
@@ -24,14 +23,6 @@ public class CreateLoanProductRequest {
     private Integer maxTerm;
     private TermUnit termUnit;
     private RepaymentFrequency defaultFrequency;
-    private FeeType applicationFeeType;
-    private BigDecimal applicationFeeRate;
-    private BigDecimal applicationFeeFixed;
-    private FeeType disbursementFeeType;
-    private BigDecimal disbursementFeeRate;
-    private BigDecimal disbursementFeeFixed;
-    private Boolean requiresCollateral;
-    private Boolean requiresGuarantor;
     private Boolean isActive;
     private Long createdById;
 }

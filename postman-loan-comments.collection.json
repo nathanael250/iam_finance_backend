@@ -1,0 +1,282 @@
+{
+  "info": {
+    "_postman_id": "6e33b268-2af2-4e8c-a705-iam-finance-loan-comments",
+    "name": "IAM Finance - Loan Comments API",
+    "description": "Postman collection for testing the current Spring backend Loan Comments / Collection Notes API. The current backend expects `note`, not `comment`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "loanId",
+      "value": "1"
+    },
+    {
+      "key": "createdById",
+      "value": "1"
+    },
+    {
+      "key": "commentId",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const token = json.data && (json.data.token || json.data.accessToken || json.data.jwt);",
+                  "if (token) {",
+                  "  pm.collectionVariables.set('token', token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"password\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Update the email/password to match your local user. If the response returns a token in data.token, data.accessToken, or data.jwt, it is saved automatically."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Loan Comments",
+      "item": [
+        {
+          "name": "Create Collection Note - Current Backend Payload",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Created or accepted', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+                  "});",
+                  "const json = pm.response.json();",
+                  "if (json.data && json.data.id) {",
+                  "  pm.collectionVariables.set('commentId', json.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loanId\": {{loanId}},\n  \"note\": \"Visited borrower and discussed repayment follow-up.\",\n  \"followUpDate\": \"2026-08-10\",\n  \"createdById\": {{createdById}}\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/loan-comments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loan-comments"
+              ]
+            },
+            "description": "This is the payload supported by the current backend. `note` is required."
+          }
+        },
+        {
+          "name": "Create Collection Note - Invalid Missing Note",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loanId\": {{loanId}},\n  \"comment\": \"This uses the UI field name and should fail until backend aliases are added.\",\n  \"followUpDate\": \"2026-08-10\",\n  \"createdById\": {{createdById}}\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/loan-comments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loan-comments"
+              ]
+            },
+            "description": "This reproduces the current error: `Note is required`, because the backend does not currently accept `comment` as an alias for `note`."
+          }
+        },
+        {
+          "name": "List Collection Notes By Loan",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/loan-comments?loanId={{loanId}}&page=0&size=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loan-comments"
+              ],
+              "query": [
+                {
+                  "key": "loanId",
+                  "value": "{{loanId}}"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "10"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Collection Note By ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/loan-comments/{{commentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loan-comments",
+                "{{commentId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Collection Note By ID",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/loan-comments/{{commentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loan-comments",
+                "{{commentId}}"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Future Rich Collection Payload",
+      "item": [
+        {
+          "name": "UI Payload - Not Yet Supported By Current Backend",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loanId\": {{loanId}},\n  \"comment\": \"Visited borrower at business location.\",\n  \"collected\": true,\n  \"collectedAmount\": 50000,\n  \"visitDate\": \"2026-08-02\",\n  \"nextVisitDate\": \"2026-08-10\",\n  \"createdById\": {{createdById}}\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/loan-comments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "loan-comments"
+              ]
+            },
+            "description": "This matches the visible UI fields, but the current backend must be expanded before this payload can save all fields."
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,9 @@
 package org.example.iam_charity_backend.loans.service;
 
+import org.example.iam_charity_backend.accounting.entity.JournalEntry;
+import org.example.iam_charity_backend.accounting.service.AccountingPostingService;
+import org.example.iam_charity_backend.chart_of_accounts.entity.ChartOfAccount;
+import org.example.iam_charity_backend.chart_of_accounts.repository.ChartOfAccountRepository;
 import org.example.iam_charity_backend.common.exception.BadRequestException;
 import org.example.iam_charity_backend.common.exception.ResourceNotFoundException;
 import org.example.iam_charity_backend.common.pagination.PaginationUtils;
@@ -31,6 +35,8 @@ import java.util.List;
 
 @Service
 public class LoanRepaymentServiceImpl implements LoanRepaymentService {
+    private static final String DEFAULT_COMPANY = ChartOfAccount.DEFAULT_COMPANY_NAME;
+    private static final String DEFAULT_CASH_ACCOUNT_CODE = "1010";
 
     private static final List<ScheduleStatus> PENDING_STATUSES = List.of(
             ScheduleStatus.PENDING,
@@ -44,6 +50,8 @@ public class LoanRepaymentServiceImpl implements LoanRepaymentService {
     private final UserRepository userRepository;
     private final LoanRepaymentMapper loanRepaymentMapper;
     private final NumberSequenceService numberSequenceService;
+    private final ChartOfAccountRepository chartOfAccountRepository;
+    private final AccountingPostingService accountingPostingService;
 
     public LoanRepaymentServiceImpl(
             LoanRepaymentRepository loanRepaymentRepository,
@@ -51,7 +59,9 @@ public class LoanRepaymentServiceImpl implements LoanRepaymentService {
             LoanRepaymentScheduleRepository loanRepaymentScheduleRepository,
             UserRepository userRepository,
             LoanRepaymentMapper loanRepaymentMapper,
-            NumberSequenceService numberSequenceService
+            NumberSequenceService numberSequenceService,
+            ChartOfAccountRepository chartOfAccountRepository,
+            AccountingPostingService accountingPostingService
     ) {
         this.loanRepaymentRepository = loanRepaymentRepository;
         this.loanRepository = loanRepository;
@@ -59,6 +69,8 @@ public class LoanRepaymentServiceImpl implements LoanRepaymentService {
         this.userRepository = userRepository;
         this.loanRepaymentMapper = loanRepaymentMapper;
         this.numberSequenceService = numberSequenceService;
+        this.chartOfAccountRepository = chartOfAccountRepository;
+        this.accountingPostingService = accountingPostingService;
     }
 
     @Override
@@ -71,6 +83,7 @@ public class LoanRepaymentServiceImpl implements LoanRepaymentService {
         validateLoanForRepayment(loan);
 
         User receivedBy = findUserById(request.getReceivedById());
+        ChartOfAccount receivedAccount = findReceivedAccount(request.getReceivedAccountId());
         LocalDate paymentDate = request.getPaymentDate() != null ? request.getPaymentDate() : LocalDate.now();
         BigDecimal amountPaid = request.getAmountPaid();
 
@@ -91,17 +104,21 @@ public class LoanRepaymentServiceImpl implements LoanRepaymentService {
             if (scheduleId == null) scheduleId = schedule.getId();
 
             BigDecimal feesDue = schedule.getFeesDue().subtract(schedule.getFeesPaid());
-            BigDecimal penaltyDue = schedule.getPenaltyAmount();
+            BigDecimal penaltyDue = schedule.getPenaltyAmount().subtract(schedule.getPenaltyPaid());
             BigDecimal interestDue = schedule.getInterestDue().subtract(schedule.getInterestPaid());
             BigDecimal principalDue = schedule.getPrincipalDue().subtract(schedule.getPrincipalPaid());
             BigDecimal totalDue = feesDue.add(penaltyDue).add(interestDue).add(principalDue);
+            BigDecimal totalInstallmentDue = schedule.getTotalDue().add(schedule.getPenaltyAmount());
 
             if (totalDue.compareTo(BigDecimal.ZERO) <= 0) continue;
 
             BigDecimal paymentForInstallment = remainingAmount.min(totalDue);
 
-            BigDecimal feePayment = paymentForInstallment.min(feesDue.add(penaltyDue));
+            BigDecimal feePayment = paymentForInstallment.min(feesDue);
             paymentForInstallment = paymentForInstallment.subtract(feePayment);
+
+            BigDecimal penaltyPayment = paymentForInstallment.min(penaltyDue);
+            paymentForInstallment = paymentForInstallment.subtract(penaltyPayment);
 
             BigDecimal interestPayment = paymentForInstallment.min(interestDue);
             paymentForInstallment = paymentForInstallment.subtract(interestPayment);
@@ -109,16 +126,16 @@ public class LoanRepaymentServiceImpl implements LoanRepaymentService {
             BigDecimal principalPayment = paymentForInstallment;
 
             BigDecimal newFeesPaid = schedule.getFeesPaid().add(feePayment);
+            BigDecimal newPenaltyPaid = schedule.getPenaltyPaid().add(penaltyPayment);
             BigDecimal newInterestPaid = schedule.getInterestPaid().add(interestPayment);
             BigDecimal newPrincipalPaid = schedule.getPrincipalPaid().add(principalPayment);
-            BigDecimal newTotalPaid = newFeesPaid.add(newInterestPaid).add(newPrincipalPaid);
+            BigDecimal newTotalPaid = newFeesPaid.add(newPenaltyPaid).add(newInterestPaid).add(newPrincipalPaid);
 
             BigDecimal currentBalanceAfter = schedule.getBalanceAfter() != null ? schedule.getBalanceAfter() : BigDecimal.ZERO;
-            BigDecimal paymentApplied = principalPayment.add(interestPayment).add(feePayment);
+            BigDecimal paymentApplied = principalPayment.add(interestPayment).add(feePayment).add(penaltyPayment);
             BigDecimal newBalanceAfter = currentBalanceAfter.subtract(paymentApplied).max(BigDecimal.ZERO);
 
             ScheduleStatus newStatus;
-            BigDecimal totalInstallmentDue = schedule.getTotalDue().add(penaltyDue);
             if (newTotalPaid.compareTo(totalInstallmentDue) >= 0) {
                 newStatus = ScheduleStatus.PAID;
             } else if (newTotalPaid.compareTo(BigDecimal.ZERO) > 0) {
@@ -130,6 +147,7 @@ public class LoanRepaymentServiceImpl implements LoanRepaymentService {
             schedule.setPrincipalPaid(newPrincipalPaid);
             schedule.setInterestPaid(newInterestPaid);
             schedule.setFeesPaid(newFeesPaid);
+            schedule.setPenaltyPaid(newPenaltyPaid);
             schedule.setTotalPaid(newTotalPaid);
             schedule.setBalanceAfter(newBalanceAfter);
             schedule.setStatus(newStatus);
@@ -143,15 +161,21 @@ public class LoanRepaymentServiceImpl implements LoanRepaymentService {
                     principalPayment,
                     interestPayment,
                     feePayment,
+                    penaltyPayment,
                     newStatus.getDatabaseValue()
             ));
 
             remainingAmount = remainingAmount.subtract(paymentApplied);
         }
 
+        if (remainingAmount.compareTo(BigDecimal.ZERO) > 0) {
+            throw new BadRequestException("Payment exceeds outstanding loan balance");
+        }
+
         BigDecimal totalPrincipalPaid = allocations.stream().map(a -> a.principalPaid).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal totalInterestPaid = allocations.stream().map(a -> a.interestPaid).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal totalPenaltyPaid = allocations.stream().map(a -> a.feePaid).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalFeesPaid = allocations.stream().map(a -> a.feesPaid).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalPenaltyPaid = allocations.stream().map(a -> a.penaltyPaid).reduce(BigDecimal.ZERO, BigDecimal::add);
 
         String receiptNumber = generateUniqueReceiptNumber(loan);
 
@@ -166,13 +190,18 @@ public class LoanRepaymentServiceImpl implements LoanRepaymentService {
         repayment.setAmountPaid(amountPaid);
         repayment.setPrincipalPaid(totalPrincipalPaid);
         repayment.setInterestPaid(totalInterestPaid);
+        repayment.setFeesPaid(totalFeesPaid);
         repayment.setPenaltyPaid(totalPenaltyPaid);
         repayment.setPaymentMethod(request.getPaymentMethod() != null ? request.getPaymentMethod() : LoanRepayment.PaymentMethod.CASH);
+        repayment.setReceivedAccount(receivedAccount);
         repayment.setReferenceNumber(request.getReferenceNumber());
         repayment.setReceivedBy(receivedBy);
         repayment.setNotes(request.getNotes());
 
         LoanRepayment saved = loanRepaymentRepository.save(repayment);
+        JournalEntry journalEntry = accountingPostingService.postLoanRepayment(saved, receivedAccount);
+        saved.setAccountingJournalId(journalEntry.getId());
+        saved = loanRepaymentRepository.save(saved);
 
         updateLoanSummary(loan, paymentDate);
 
@@ -288,6 +317,15 @@ public class LoanRepaymentServiceImpl implements LoanRepaymentService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
     }
 
+    private ChartOfAccount findReceivedAccount(Long receivedAccountId) {
+        if (receivedAccountId != null) {
+            return chartOfAccountRepository.findById(receivedAccountId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Received account not found"));
+        }
+        return chartOfAccountRepository.findByCompanyNameAndCode(DEFAULT_COMPANY, DEFAULT_CASH_ACCOUNT_CODE)
+                .orElseThrow(() -> new ResourceNotFoundException("Default cash account not found"));
+    }
+
     private void validateLoanForRepayment(Loan loan) {
         if (loan.getStatus() != LoanStatus.ACTIVE && loan.getStatus() != LoanStatus.DISBURSED) {
             throw new BadRequestException("Loan must be active or disbursed to record repayments");
@@ -329,7 +367,8 @@ public class LoanRepaymentServiceImpl implements LoanRepaymentService {
             BigDecimal paymentApplied,
             BigDecimal principalPaid,
             BigDecimal interestPaid,
-            BigDecimal feePaid,
+            BigDecimal feesPaid,
+            BigDecimal penaltyPaid,
             String status
     ) {}
 }

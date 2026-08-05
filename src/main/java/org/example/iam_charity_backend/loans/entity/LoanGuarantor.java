@@ -60,6 +60,9 @@ public class LoanGuarantor {
     @Column(name = "relationship_to_borrower", length = 100)
     private String relationshipToBorrower;
 
+    @Column(nullable = false, length = 20)
+    private String status = "pending";
+
     @Column(columnDefinition = "TEXT")
     private String photo;
 

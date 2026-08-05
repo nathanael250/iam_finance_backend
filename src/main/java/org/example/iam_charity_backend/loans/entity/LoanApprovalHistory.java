@@ -56,6 +56,7 @@ public class LoanApprovalHistory {
     public enum LoanApprovalAction {
         SUBMITTED("submitted"),
         UNDER_REVIEW("under_review"),
+        RETURNED("returned"),
         APPROVED("approved"),
         REJECTED("rejected");
 

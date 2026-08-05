@@ -1,6 +1,7 @@
 package org.example.iam_charity_backend.loans.entity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -14,8 +15,7 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
+import org.example.iam_charity_backend.loans.entity.converter.JsonMapConverter;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -63,7 +63,10 @@ public class Collateral {
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "collateral_image_path", length = 500)
+    private String collateralImagePath;
+
+    @Convert(converter = JsonMapConverter.class)
     @Column(name = "asset_details", columnDefinition = "JSON")
     private Map<String, Object> assetDetails;
 

@@ -21,14 +21,6 @@ public class LoanProductMapper {
         response.setMaxTerm(loanProduct.getMaxTerm());
         response.setTermUnit(loanProduct.getTermUnit());
         response.setDefaultFrequency(loanProduct.getDefaultFrequency());
-        response.setApplicationFeeType(loanProduct.getApplicationFeeType());
-        response.setApplicationFeeRate(loanProduct.getApplicationFeeRate());
-        response.setApplicationFeeFixed(loanProduct.getApplicationFeeFixed());
-        response.setDisbursementFeeType(loanProduct.getDisbursementFeeType());
-        response.setDisbursementFeeRate(loanProduct.getDisbursementFeeRate());
-        response.setDisbursementFeeFixed(loanProduct.getDisbursementFeeFixed());
-        response.setRequiresCollateral(loanProduct.getRequiresCollateral());
-        response.setRequiresGuarantor(loanProduct.getRequiresGuarantor());
         response.setIsActive(loanProduct.getIsActive());
         if (loanProduct.getCreatedBy() != null) {
             response.setCreatedById(loanProduct.getCreatedBy().getId());

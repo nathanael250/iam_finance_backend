@@ -65,22 +65,6 @@ public class LoanProductServiceImpl implements LoanProductService {
         if (request.getDefaultFrequency() != null) {
             loanProduct.setDefaultFrequency(request.getDefaultFrequency());
         }
-        if (request.getApplicationFeeType() != null) {
-            loanProduct.setApplicationFeeType(request.getApplicationFeeType());
-        }
-        loanProduct.setApplicationFeeRate(request.getApplicationFeeRate());
-        loanProduct.setApplicationFeeFixed(request.getApplicationFeeFixed());
-        if (request.getDisbursementFeeType() != null) {
-            loanProduct.setDisbursementFeeType(request.getDisbursementFeeType());
-        }
-        loanProduct.setDisbursementFeeRate(request.getDisbursementFeeRate());
-        loanProduct.setDisbursementFeeFixed(request.getDisbursementFeeFixed());
-        if (request.getRequiresCollateral() != null) {
-            loanProduct.setRequiresCollateral(request.getRequiresCollateral());
-        }
-        if (request.getRequiresGuarantor() != null) {
-            loanProduct.setRequiresGuarantor(request.getRequiresGuarantor());
-        }
         if (request.getIsActive() != null) {
             loanProduct.setIsActive(request.getIsActive());
         }
@@ -143,30 +127,6 @@ public class LoanProductServiceImpl implements LoanProductService {
         }
         if (request.getDefaultFrequency() != null) {
             loanProduct.setDefaultFrequency(request.getDefaultFrequency());
-        }
-        if (request.getApplicationFeeType() != null) {
-            loanProduct.setApplicationFeeType(request.getApplicationFeeType());
-        }
-        if (request.getApplicationFeeRate() != null) {
-            loanProduct.setApplicationFeeRate(request.getApplicationFeeRate());
-        }
-        if (request.getApplicationFeeFixed() != null) {
-            loanProduct.setApplicationFeeFixed(request.getApplicationFeeFixed());
-        }
-        if (request.getDisbursementFeeType() != null) {
-            loanProduct.setDisbursementFeeType(request.getDisbursementFeeType());
-        }
-        if (request.getDisbursementFeeRate() != null) {
-            loanProduct.setDisbursementFeeRate(request.getDisbursementFeeRate());
-        }
-        if (request.getDisbursementFeeFixed() != null) {
-            loanProduct.setDisbursementFeeFixed(request.getDisbursementFeeFixed());
-        }
-        if (request.getRequiresCollateral() != null) {
-            loanProduct.setRequiresCollateral(request.getRequiresCollateral());
-        }
-        if (request.getRequiresGuarantor() != null) {
-            loanProduct.setRequiresGuarantor(request.getRequiresGuarantor());
         }
         if (request.getIsActive() != null) {
             loanProduct.setIsActive(request.getIsActive());

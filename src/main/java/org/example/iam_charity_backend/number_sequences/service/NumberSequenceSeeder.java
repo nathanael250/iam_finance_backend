@@ -42,5 +42,13 @@ public class NumberSequenceSeeder implements CommandLineRunner {
             sequence.setIncrementBy(1);
             numberSequenceRepository.save(sequence);
         }
+        if (!numberSequenceRepository.existsBySequenceNameAndBranchIsNull(NumberSequenceService.BORROWER_SEQUENCE)) {
+            NumberSequence sequence = new NumberSequence();
+            sequence.setSequenceName(NumberSequenceService.BORROWER_SEQUENCE);
+            sequence.setPattern("BRW-{U100000}");
+            sequence.setCurrentValue(100_000L);
+            sequence.setIncrementBy(1);
+            numberSequenceRepository.save(sequence);
+        }
     }
 }

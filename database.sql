@@ -41,6 +41,22 @@ CREATE TABLE users (
 
 
 
+CREATE TABLE loan_officers (
+                              id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                              user_id BIGINT,
+                              branch_id BIGINT,
+                              first_name VARCHAR(100) NOT NULL,
+                              last_name VARCHAR(100) NOT NULL,
+                              phone VARCHAR(30),
+                              status ENUM('active','inactive') DEFAULT 'active',
+                              created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                              updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                              CONSTRAINT fk_loan_officers_user
+                                  FOREIGN KEY (user_id) REFERENCES users(id),
+                              CONSTRAINT fk_loan_officers_branch
+                                  FOREIGN KEY (branch_id) REFERENCES branches(id)
+);
+
 CREATE TABLE borrowers (
                            id BIGINT PRIMARY KEY AUTO_INCREMENT,
                            branch_id BIGINT NOT NULL,
@@ -71,14 +87,14 @@ CREATE TABLE borrowers (
                            description TEXT,
                            status ENUM('active','inactive','suspended','pending_approval')
         DEFAULT 'pending_approval',
-                           assigned_officer BIGINT,
+                           assigned_loan_officer_id BIGINT,
                            created_by BIGINT,
                            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                            CONSTRAINT fk_borrowers_branch
                                FOREIGN KEY (branch_id) REFERENCES branches(id),
                            CONSTRAINT fk_borrowers_assigned_officer
-                               FOREIGN KEY (assigned_officer) REFERENCES users(id),
+                               FOREIGN KEY (assigned_loan_officer_id) REFERENCES loan_officers(id),
                            CONSTRAINT fk_borrowers_created_by
                                FOREIGN KEY (created_by) REFERENCES users(id)
 );
@@ -199,20 +215,6 @@ CREATE TABLE loan_products (
         'quarterly',
         'lump_sum'
     ) DEFAULT 'monthly',
-                               application_fee_type ENUM(
-        'percentage',
-        'fixed_amount'
-    ) DEFAULT 'percentage',
-                               application_fee_rate DECIMAL(5,2) NULL,
-                               application_fee_fixed DECIMAL(15,2) NULL,
-                               disbursement_fee_type ENUM(
-        'percentage',
-        'fixed_amount'
-    ) DEFAULT 'percentage',
-                               disbursement_fee_rate DECIMAL(5,2) NULL,
-                               disbursement_fee_fixed DECIMAL(15,2) NULL,
-                               requires_collateral BOOLEAN DEFAULT FALSE,
-                               requires_guarantor BOOLEAN DEFAULT FALSE,
                                is_active BOOLEAN DEFAULT TRUE,
                                created_by BIGINT NULL,
                                updated_by BIGINT NULL,
@@ -243,7 +245,7 @@ CREATE TABLE loans (
                        id BIGINT PRIMARY KEY AUTO_INCREMENT,
                        branch_id BIGINT NOT NULL,
                        borrower_id BIGINT NOT NULL,
-                       loan_product_id BIGINT NOT NULL,
+                       loan_product_id BIGINT,
                        loan_number VARCHAR(30) NOT NULL UNIQUE,
                        loan_account VARCHAR(30) NOT NULL UNIQUE,
                        loan_purpose TEXT,
@@ -258,10 +260,10 @@ CREATE TABLE loans (
         'health',
         'other'
     ) DEFAULT 'other',
-                       applied_amount DECIMAL(15,2) NOT NULL,
+                       applied_amount DECIMAL(15,2),
                        approved_amount DECIMAL(15,2),
                        disbursed_amount DECIMAL(15,2),
-                       interest_rate DECIMAL(5,2) NOT NULL,
+                       interest_rate DECIMAL(5,2),
                         interest_rate_method ENUM(
         'flat_rate',
         'reducing_balance_equal_installments',
@@ -282,8 +284,11 @@ CREATE TABLE loans (
         'lump_sum'
     ) DEFAULT 'monthly',
                        status ENUM(
+        'draft',
         'pending',
+        'pending_approval',
         'under_review',
+        'returned',
         'approved',
         'disbursed',
         'active',
@@ -291,25 +296,32 @@ CREATE TABLE loans (
         'defaulted',
         'rejected',
         'written_off'
-    ) DEFAULT 'pending',
+    ) DEFAULT 'draft',
                        loan_officer_id BIGINT,
+                       submitted_by BIGINT,
                        approved_by BIGINT,
                        disbursed_by BIGINT,
+                       returned_by BIGINT,
                        application_date DATETIME DEFAULT CURRENT_TIMESTAMP,
+                       submitted_at DATETIME,
                        approval_date DATETIME,
                        disbursement_date DATETIME,
+                       returned_at DATETIME,
                        first_repayment_date DATE,
                        last_payment_date DATE,
                        notes TEXT,
+                       return_reason TEXT,
                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                            ON UPDATE CURRENT_TIMESTAMP,
                        FOREIGN KEY (branch_id) REFERENCES branches(id),
                        FOREIGN KEY (borrower_id) REFERENCES borrowers(id),
                        FOREIGN KEY (loan_product_id) REFERENCES loan_products(id),
-                       FOREIGN KEY (loan_officer_id) REFERENCES users(id),
+                       FOREIGN KEY (loan_officer_id) REFERENCES loan_officers(id),
+                       FOREIGN KEY (submitted_by) REFERENCES users(id),
                        FOREIGN KEY (approved_by) REFERENCES users(id),
-                       FOREIGN KEY (disbursed_by) REFERENCES disbursers(id)
+                       FOREIGN KEY (disbursed_by) REFERENCES disbursers(id),
+                       FOREIGN KEY (returned_by) REFERENCES users(id)
 );
 
 
@@ -319,6 +331,7 @@ CREATE TABLE loan_approval_history (
                                        action ENUM(
         'submitted',
         'under_review',
+        'returned',
         'approved',
         'rejected'
     ) NOT NULL,
@@ -398,6 +411,7 @@ CREATE TABLE loan_repayments (
                                  amount_paid DECIMAL(15,2) NOT NULL,
                                  principal_paid DECIMAL(15,2) NOT NULL DEFAULT 0.00,
                                  interest_paid DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+                                 fees_paid DECIMAL(15,2) DEFAULT 0.00,
                                  penalty_paid DECIMAL(15,2) DEFAULT 0.00,
                                  payment_method ENUM(
         'cash',
@@ -408,14 +422,17 @@ CREATE TABLE loan_repayments (
     ) DEFAULT 'cash',
 
                                  reference_number VARCHAR(100),
+                                 received_account_id BIGINT NULL,
+                                 accounting_journal_id BIGINT NULL,
                                  received_by BIGINT NOT NULL,
                                  notes TEXT,
                                  status ENUM(
+        'confirmed',
         'pending',
         'approved',
         'rejected',
         'reversed'
-    ) DEFAULT 'pending',
+    ) DEFAULT 'confirmed',
                                  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                                  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                                      ON UPDATE CURRENT_TIMESTAMP,
@@ -565,7 +582,6 @@ CREATE TABLE loan_collaterals (
 CREATE TABLE collateral_documents (
                                       id BIGINT PRIMARY KEY AUTO_INCREMENT,
                                       collateral_id BIGINT NOT NULL,
-                                      document_type_id BIGINT NOT NULL,
                                       document_name VARCHAR(255) NOT NULL,
                                       file_path VARCHAR(500) NOT NULL,
                                       issue_date DATE NULL,
@@ -580,11 +596,89 @@ CREATE TABLE collateral_documents (
                                       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                                           ON UPDATE CURRENT_TIMESTAMP,
                                       FOREIGN KEY (collateral_id)
-                                          REFERENCES loan_collaterals(id),
-                                      FOREIGN KEY (document_type_id)
-                                          REFERENCES document_types(id),
+                                          REFERENCES collaterals(id),
                                       FOREIGN KEY (uploaded_by)
                                           REFERENCES users(id)
+);
+
+CREATE TABLE collateral_images (
+                                   id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                                   collateral_id BIGINT NOT NULL,
+                                   original_file_name VARCHAR(255) NOT NULL,
+                                   stored_file_name VARCHAR(255) NOT NULL,
+                                   file_path VARCHAR(500) NOT NULL,
+                                   mime_type VARCHAR(100),
+                                   file_size BIGINT,
+                                   uploaded_by BIGINT NULL,
+                                   uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                                   FOREIGN KEY (collateral_id)
+                                       REFERENCES collaterals(id)
+                                       ON DELETE CASCADE,
+                                   FOREIGN KEY (uploaded_by)
+                                       REFERENCES users(id)
+);
+
+CREATE TABLE loan_file_folders (
+                                   id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                                   loan_id BIGINT NOT NULL,
+                                   parent_folder_id BIGINT NULL,
+                                   name VARCHAR(150) NOT NULL,
+                                   description TEXT NULL,
+                                   is_root BIT(1) NOT NULL DEFAULT b'0',
+                                   is_active BIT(1) NOT NULL DEFAULT b'1',
+                                   created_by BIGINT NULL,
+                                   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                                   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                                       ON UPDATE CURRENT_TIMESTAMP,
+                                   CONSTRAINT fk_loan_file_folder_loan
+                                       FOREIGN KEY (loan_id)
+                                           REFERENCES loans(id),
+                                   CONSTRAINT fk_loan_file_folder_parent
+                                       FOREIGN KEY (parent_folder_id)
+                                           REFERENCES loan_file_folders(id),
+                                   CONSTRAINT uq_loan_folder_name
+                                       UNIQUE (loan_id, parent_folder_id, name)
+);
+
+CREATE TABLE loan_files (
+                            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                            loan_id BIGINT NOT NULL,
+                            folder_id BIGINT NOT NULL,
+                            original_file_name VARCHAR(255) NOT NULL,
+                            stored_file_name VARCHAR(255) NOT NULL,
+                            storage_path TEXT NOT NULL,
+                            mime_type VARCHAR(150) NULL,
+                            file_extension VARCHAR(20) NULL,
+                            file_size BIGINT NOT NULL,
+                            description TEXT NULL,
+                            document_type VARCHAR(100) NULL,
+                            uploaded_by BIGINT NULL,
+                            uploaded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                                ON UPDATE CURRENT_TIMESTAMP,
+                            is_deleted BIT(1) NOT NULL DEFAULT b'0',
+                            deleted_by BIGINT NULL,
+                            deleted_at TIMESTAMP NULL,
+                            CONSTRAINT fk_loan_file_loan
+                                FOREIGN KEY (loan_id)
+                                    REFERENCES loans(id),
+                            CONSTRAINT fk_loan_file_folder
+                                FOREIGN KEY (folder_id)
+                                    REFERENCES loan_file_folders(id)
+);
+
+CREATE TABLE loan_file_audit_logs (
+                                      id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                                      loan_id BIGINT NOT NULL,
+                                      folder_id BIGINT NULL,
+                                      file_id BIGINT NULL,
+                                      action VARCHAR(50) NOT NULL,
+                                      details TEXT NULL,
+                                      performed_by BIGINT NULL,
+                                      performed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                                      CONSTRAINT fk_loan_file_audit_loan
+                                          FOREIGN KEY (loan_id)
+                                              REFERENCES loans(id)
 );
 
 
@@ -612,31 +706,6 @@ CREATE TABLE loan_fees (
                            FOREIGN KEY (loan_id)
                                REFERENCES loans(id)
 );
-
-CREATE TABLE loan_penalties (
-                                id BIGINT PRIMARY KEY AUTO_INCREMENT,
-                                loan_id BIGINT NOT NULL,
-                                schedule_id BIGINT NULL,
-                                penalty_date DATE NOT NULL,
-                                penalty_type ENUM(
-        'late_payment',
-        'default',
-        'other'
-    ) DEFAULT 'late_payment',
-                                amount DECIMAL(15,2) NOT NULL,
-                                is_paid BOOLEAN DEFAULT FALSE,
-                                paid_date DATE NULL,
-                                notes TEXT,
-                                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                                    ON UPDATE CURRENT_TIMESTAMP,
-                                FOREIGN KEY (loan_id)
-                                    REFERENCES loans(id),
-                                FOREIGN KEY (schedule_id)
-                                    REFERENCES loan_repayment_schedules(id)
-);
-
-
 
 CREATE TABLE collection_notes (
                                   id BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -968,6 +1037,186 @@ CREATE TABLE chart_of_accounts (
                                        REFERENCES cash_flow_types(id)
 );
 
+CREATE TABLE loan_product_penalty_settings (
+                                               id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                                               loan_product_id BIGINT NOT NULL,
+                                               name VARCHAR(150) NOT NULL,
+                                               description TEXT NULL,
+
+                                               late_repayment_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+                                               late_repayment_grace_period_days INT NULL,
+                                               late_repayment_penalty_type ENUM('PERCENTAGE','FIXED_AMOUNT') NULL,
+                                               late_repayment_penalty_rate DECIMAL(15,2) NULL,
+                                               late_repayment_frequency ENUM('DAILY','WEEKLY','MONTHLY','ONCE') NULL,
+                                               late_repayment_calculation_base ENUM(
+        'OUTSTANDING_INSTALLMENT',
+        'OUTSTANDING_PRINCIPAL',
+        'OVERDUE_AMOUNT',
+        'LOAN_BALANCE'
+    ) NULL,
+                                               late_repayment_maximum_penalty DECIMAL(15,2) NULL,
+
+                                               after_maturity_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+                                               after_maturity_grace_period_days INT NULL,
+                                               after_maturity_penalty_type ENUM('PERCENTAGE','FIXED_AMOUNT') NULL,
+                                               after_maturity_penalty_rate DECIMAL(15,2) NULL,
+                                               after_maturity_frequency ENUM('DAILY','WEEKLY','MONTHLY','ONCE') NULL,
+                                               after_maturity_calculation_base ENUM(
+        'OUTSTANDING_INSTALLMENT',
+        'OUTSTANDING_PRINCIPAL',
+        'OVERDUE_AMOUNT',
+        'LOAN_BALANCE'
+    ) NULL,
+                                               after_maturity_maximum_penalty DECIMAL(15,2) NULL,
+
+                                               income_account_id BIGINT NULL,
+                                               effective_from DATE NULL,
+                                               effective_to DATE NULL,
+                                               applies_to_loans_released_from DATE NULL,
+                                               active BOOLEAN NOT NULL DEFAULT TRUE,
+                                               created_by BIGINT NULL,
+                                               updated_by BIGINT NULL,
+                                               created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                                               updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                                                   ON UPDATE CURRENT_TIMESTAMP,
+
+                                               CONSTRAINT fk_product_penalty_product
+                                                   FOREIGN KEY (loan_product_id)
+                                                       REFERENCES loan_products(id),
+                                               CONSTRAINT fk_product_penalty_income_account
+                                                   FOREIGN KEY (income_account_id)
+                                                       REFERENCES chart_of_accounts(id),
+                                               CONSTRAINT fk_product_penalty_created_by
+                                                   FOREIGN KEY (created_by)
+                                                       REFERENCES users(id),
+                                               CONSTRAINT fk_product_penalty_updated_by
+                                                   FOREIGN KEY (updated_by)
+                                                       REFERENCES users(id),
+                                               CONSTRAINT chk_product_penalty_values
+                                                   CHECK (
+                                                       (late_repayment_grace_period_days IS NULL OR late_repayment_grace_period_days >= 0)
+                                                       AND (late_repayment_penalty_rate IS NULL OR late_repayment_penalty_rate >= 0)
+                                                       AND (late_repayment_maximum_penalty IS NULL OR late_repayment_maximum_penalty >= 0)
+                                                       AND (after_maturity_grace_period_days IS NULL OR after_maturity_grace_period_days >= 0)
+                                                       AND (after_maturity_penalty_rate IS NULL OR after_maturity_penalty_rate >= 0)
+                                                       AND (after_maturity_maximum_penalty IS NULL OR after_maturity_maximum_penalty >= 0)
+                                                       AND (effective_to IS NULL OR effective_from IS NULL OR effective_to >= effective_from)
+                                                   )
+);
+
+CREATE TABLE loan_penalty_settings (
+                                id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                                loan_id BIGINT NOT NULL UNIQUE,
+
+                                late_repayment_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+                                late_repayment_grace_period_days INT NULL,
+                                late_repayment_penalty_type ENUM('PERCENTAGE','FIXED_AMOUNT') NULL,
+                                late_repayment_penalty_rate DECIMAL(15,2) NULL,
+                                late_repayment_frequency ENUM('DAILY','WEEKLY','MONTHLY','ONCE') NULL,
+                                late_repayment_calculation_base ENUM(
+        'OUTSTANDING_INSTALLMENT',
+        'OUTSTANDING_PRINCIPAL',
+        'OVERDUE_AMOUNT',
+        'LOAN_BALANCE'
+    ) NULL,
+                                late_repayment_maximum_penalty DECIMAL(15,2) NULL,
+
+                                after_maturity_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+                                after_maturity_grace_period_days INT NULL,
+                                after_maturity_penalty_type ENUM('PERCENTAGE','FIXED_AMOUNT') NULL,
+                                after_maturity_penalty_rate DECIMAL(15,2) NULL,
+                                after_maturity_frequency ENUM('DAILY','WEEKLY','MONTHLY','ONCE') NULL,
+                                after_maturity_calculation_base ENUM(
+        'OUTSTANDING_INSTALLMENT',
+        'OUTSTANDING_PRINCIPAL',
+        'OVERDUE_AMOUNT',
+        'LOAN_BALANCE'
+    ) NULL,
+                                after_maturity_maximum_penalty DECIMAL(15,2) NULL,
+
+                                income_account_id BIGINT NULL,
+                                settings_source ENUM(
+        'PRODUCT_SNAPSHOT',
+        'LOAN_OVERRIDE'
+    ) NOT NULL DEFAULT 'PRODUCT_SNAPSHOT',
+                                effective_from DATE NULL,
+                                created_by BIGINT NULL,
+                                updated_by BIGINT NULL,
+                                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                                    ON UPDATE CURRENT_TIMESTAMP,
+
+                                CONSTRAINT fk_loan_penalty_settings_loan
+                                    FOREIGN KEY (loan_id)
+                                        REFERENCES loans(id),
+                                CONSTRAINT fk_loan_penalty_settings_income_account
+                                    FOREIGN KEY (income_account_id)
+                                        REFERENCES chart_of_accounts(id),
+                                CONSTRAINT fk_loan_penalty_settings_created_by
+                                    FOREIGN KEY (created_by)
+                                        REFERENCES users(id),
+                                CONSTRAINT fk_loan_penalty_settings_updated_by
+                                    FOREIGN KEY (updated_by)
+                                        REFERENCES users(id),
+                                CONSTRAINT chk_loan_penalty_settings_values
+                                    CHECK (
+                                        (late_repayment_grace_period_days IS NULL OR late_repayment_grace_period_days >= 0)
+                                        AND (late_repayment_penalty_rate IS NULL OR late_repayment_penalty_rate >= 0)
+                                        AND (late_repayment_maximum_penalty IS NULL OR late_repayment_maximum_penalty >= 0)
+                                        AND (after_maturity_grace_period_days IS NULL OR after_maturity_grace_period_days >= 0)
+                                        AND (after_maturity_penalty_rate IS NULL OR after_maturity_penalty_rate >= 0)
+                                        AND (after_maturity_maximum_penalty IS NULL OR after_maturity_maximum_penalty >= 0)
+                                    )
+);
+
+CREATE TABLE generated_loan_penalties (
+                                          id BIGINT PRIMARY KEY AUTO_INCREMENT,
+                                          loan_id BIGINT NOT NULL,
+                                          repayment_schedule_id BIGINT NULL,
+                                          penalty_date DATE NOT NULL,
+                                          penalty_reason ENUM(
+        'LATE_REPAYMENT',
+        'AFTER_MATURITY'
+    ) NOT NULL,
+                                          calculation_base DECIMAL(15,2) NOT NULL,
+                                          penalty_rate DECIMAL(15,4) NULL,
+                                          penalty_amount DECIMAL(15,2) NOT NULL,
+                                          paid_amount DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+                                          waived_amount DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+                                          outstanding_amount DECIMAL(15,2) NOT NULL,
+                                          status ENUM(
+        'OUTSTANDING',
+        'PARTIALLY_PAID',
+        'PAID',
+        'WAIVED',
+        'CANCELLED'
+    ) NOT NULL DEFAULT 'OUTSTANDING',
+                                          journal_entry_id BIGINT NULL,
+                                          created_by BIGINT NULL,
+                                          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                                          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                                              ON UPDATE CURRENT_TIMESTAMP,
+
+                                          CONSTRAINT fk_generated_penalty_loan
+                                              FOREIGN KEY (loan_id)
+                                                  REFERENCES loans(id),
+                                          CONSTRAINT fk_generated_penalty_schedule
+                                              FOREIGN KEY (repayment_schedule_id)
+                                                  REFERENCES loan_repayment_schedules(id),
+                                          CONSTRAINT fk_generated_penalty_created_by
+                                              FOREIGN KEY (created_by)
+                                                  REFERENCES users(id),
+                                          CONSTRAINT chk_generated_penalty_values
+                                              CHECK (
+                                                  calculation_base >= 0
+                                                  AND (penalty_rate IS NULL OR penalty_rate >= 0)
+                                                  AND penalty_amount >= 0
+                                                  AND paid_amount >= 0
+                                                  AND waived_amount >= 0
+                                                  AND outstanding_amount >= 0
+                                              )
+);
+
 
 CREATE TABLE journal_entries (
                                  id BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -993,6 +1242,14 @@ CREATE TABLE journal_entry_lines (
                                      FOREIGN KEY (account_id)
                                          REFERENCES chart_of_accounts(id)
 );
+
+ALTER TABLE loan_repayments
+    ADD CONSTRAINT fk_loan_repayments_received_account
+        FOREIGN KEY (received_account_id)
+        REFERENCES chart_of_accounts(id),
+    ADD CONSTRAINT fk_loan_repayments_accounting_journal
+        FOREIGN KEY (accounting_journal_id)
+        REFERENCES journal_entries(id);
 
 CREATE TABLE bank_accounts (
                                id BIGINT PRIMARY KEY AUTO_INCREMENT,

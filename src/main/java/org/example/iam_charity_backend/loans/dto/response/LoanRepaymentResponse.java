@@ -22,8 +22,12 @@ public class LoanRepaymentResponse {
     private BigDecimal amountPaid;
     private BigDecimal principalPaid;
     private BigDecimal interestPaid;
+    private BigDecimal feesPaid;
     private BigDecimal penaltyPaid;
     private PaymentMethod paymentMethod;
+    private Long receivedAccountId;
+    private String receivedAccountName;
+    private Long accountingJournalId;
     private String referenceNumber;
     private Long receivedById;
     private String receivedByName;

@@ -25,7 +25,10 @@ public class CollateralResponse {
     private LocalDate valuationDate;
     private String conditionStatus;
     private String description;
+    private String collateralImagePath;
     private Map<String, Object> assetDetails;
+    private java.util.List<CollateralImageResponse> images;
+    private java.util.List<CollateralDocumentResponse> documents;
     private Long createdBy;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

@@ -19,6 +19,7 @@ public class CreateLoanRepaymentRequest {
     private BigDecimal interestPaid;
     private BigDecimal penaltyPaid;
     private PaymentMethod paymentMethod;
+    private Long receivedAccountId;
     private String referenceNumber;
     private Long receivedById;
     private String notes;

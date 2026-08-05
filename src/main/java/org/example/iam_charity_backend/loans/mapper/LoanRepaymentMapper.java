@@ -21,8 +21,14 @@ public class LoanRepaymentMapper {
         response.setAmountPaid(repayment.getAmountPaid());
         response.setPrincipalPaid(repayment.getPrincipalPaid());
         response.setInterestPaid(repayment.getInterestPaid());
+        response.setFeesPaid(repayment.getFeesPaid());
         response.setPenaltyPaid(repayment.getPenaltyPaid());
         response.setPaymentMethod(repayment.getPaymentMethod());
+        if (repayment.getReceivedAccount() != null) {
+            response.setReceivedAccountId(repayment.getReceivedAccount().getId());
+            response.setReceivedAccountName(repayment.getReceivedAccount().getName());
+        }
+        response.setAccountingJournalId(repayment.getAccountingJournalId());
         response.setReferenceNumber(repayment.getReferenceNumber());
         response.setReceivedById(repayment.getReceivedBy().getId());
         response.setReceivedByName(repayment.getReceivedBy().getName());

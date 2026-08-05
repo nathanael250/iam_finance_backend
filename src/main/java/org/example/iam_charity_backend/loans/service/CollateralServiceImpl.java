@@ -6,16 +6,19 @@ import org.example.iam_charity_backend.common.file.FileStorageService;
 import org.example.iam_charity_backend.loans.dto.request.CreateCollateralRequest;
 import org.example.iam_charity_backend.loans.dto.request.UpdateCollateralRequest;
 import org.example.iam_charity_backend.loans.dto.response.CollateralDocumentResponse;
+import org.example.iam_charity_backend.loans.dto.response.CollateralImageResponse;
 import org.example.iam_charity_backend.loans.dto.response.CollateralResponse;
 import org.example.iam_charity_backend.loans.dto.response.CollateralStatusResponse;
 import org.example.iam_charity_backend.loans.dto.response.CollateralTypeResponse;
 import org.example.iam_charity_backend.loans.entity.Collateral;
 import org.example.iam_charity_backend.loans.entity.CollateralDocument;
+import org.example.iam_charity_backend.loans.entity.CollateralImage;
 import org.example.iam_charity_backend.loans.entity.CollateralStatus;
 import org.example.iam_charity_backend.loans.entity.CollateralType;
 import org.example.iam_charity_backend.loans.entity.Loan;
 import org.example.iam_charity_backend.loans.mapper.CollateralMapper;
 import org.example.iam_charity_backend.loans.repository.CollateralDocumentRepository;
+import org.example.iam_charity_backend.loans.repository.CollateralImageRepository;
 import org.example.iam_charity_backend.loans.repository.CollateralRepository;
 import org.example.iam_charity_backend.loans.repository.CollateralStatusRepository;
 import org.example.iam_charity_backend.loans.repository.CollateralTypeRepository;
@@ -26,15 +29,19 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
 public class CollateralServiceImpl implements CollateralService {
 
+    private static final int MAX_COLLATERAL_IMAGES = 5;
+
     private final CollateralRepository collateralRepository;
     private final CollateralTypeRepository collateralTypeRepository;
     private final CollateralStatusRepository collateralStatusRepository;
     private final CollateralDocumentRepository collateralDocumentRepository;
+    private final CollateralImageRepository collateralImageRepository;
     private final LoanRepository loanRepository;
     private final CollateralMapper collateralMapper;
     private final NumberSequenceService numberSequenceService;
@@ -45,6 +52,7 @@ public class CollateralServiceImpl implements CollateralService {
             CollateralTypeRepository collateralTypeRepository,
             CollateralStatusRepository collateralStatusRepository,
             CollateralDocumentRepository collateralDocumentRepository,
+            CollateralImageRepository collateralImageRepository,
             LoanRepository loanRepository,
             CollateralMapper collateralMapper,
             NumberSequenceService numberSequenceService,
@@ -54,6 +62,7 @@ public class CollateralServiceImpl implements CollateralService {
         this.collateralTypeRepository = collateralTypeRepository;
         this.collateralStatusRepository = collateralStatusRepository;
         this.collateralDocumentRepository = collateralDocumentRepository;
+        this.collateralImageRepository = collateralImageRepository;
         this.loanRepository = loanRepository;
         this.collateralMapper = collateralMapper;
         this.numberSequenceService = numberSequenceService;
@@ -63,6 +72,16 @@ public class CollateralServiceImpl implements CollateralService {
     @Override
     @Transactional
     public CollateralResponse createCollateral(CreateCollateralRequest request) {
+        return createCollateralEntity(request, null, null, null);
+    }
+
+    @Override
+    @Transactional
+    public CollateralResponse createCollateral(CreateCollateralRequest request, List<MultipartFile> collateralImages, List<MultipartFile> documents, List<String> documentNames) throws IOException {
+        return createCollateralEntity(request, collateralImages, documents, documentNames);
+    }
+
+    private CollateralResponse createCollateralEntity(CreateCollateralRequest request, List<MultipartFile> collateralImages, List<MultipartFile> documents, List<String> documentNames) {
         validateCreateRequest(request);
         Loan loan = findLoanById(request.getLoanId());
         CollateralType collateralType = findCollateralTypeById(request.getCollateralTypeId());
@@ -79,9 +98,24 @@ public class CollateralServiceImpl implements CollateralService {
         collateral.setValuationDate(request.getValuationDate());
         collateral.setConditionStatus(request.getConditionStatus());
         collateral.setDescription(request.getDescription());
+        collateral.setCollateralImagePath(request.getCollateralImagePath());
         collateral.setAssetDetails(request.getAssetDetails());
 
-        return collateralMapper.toResponse(collateralRepository.save(collateral));
+        try {
+            Collateral savedCollateral = collateralRepository.save(collateral);
+            List<CollateralImageResponse> savedImages = saveImages(savedCollateral, collateralImages);
+            if (!savedImages.isEmpty()) {
+                savedCollateral.setCollateralImagePath(savedImages.get(0).getFilePath());
+                collateralRepository.save(savedCollateral);
+            }
+            List<CollateralDocumentResponse> savedDocuments = saveDocuments(savedCollateral, documents, documentNames);
+            CollateralResponse response = collateralMapper.toResponse(savedCollateral);
+            response.setImages(savedImages);
+            response.setDocuments(savedDocuments);
+            return response;
+        } catch (IOException exception) {
+            throw new BadRequestException("Unable to store collateral file: " + exception.getMessage());
+        }
     }
 
     @Override
@@ -104,12 +138,22 @@ public class CollateralServiceImpl implements CollateralService {
     @Override
     @Transactional(readOnly = true)
     public CollateralResponse getCollateralById(Long id) {
-        return collateralMapper.toResponse(findCollateralById(id));
+        return mapWithDocuments(findCollateralById(id));
     }
 
     @Override
     @Transactional
     public CollateralResponse updateCollateral(Long id, UpdateCollateralRequest request) {
+        return updateCollateralEntity(id, request, null, null, null);
+    }
+
+    @Override
+    @Transactional
+    public CollateralResponse updateCollateral(Long id, UpdateCollateralRequest request, List<MultipartFile> collateralImages, List<MultipartFile> documents, List<String> documentNames) throws IOException {
+        return updateCollateralEntity(id, request, collateralImages, documents, documentNames);
+    }
+
+    private CollateralResponse updateCollateralEntity(Long id, UpdateCollateralRequest request, List<MultipartFile> collateralImages, List<MultipartFile> documents, List<String> documentNames) {
         Collateral collateral = findCollateralById(id);
 
         if (request.getCollateralTypeId() != null) {
@@ -125,15 +169,34 @@ public class CollateralServiceImpl implements CollateralService {
         if (request.getValuationDate() != null) collateral.setValuationDate(request.getValuationDate());
         if (request.getConditionStatus() != null) collateral.setConditionStatus(request.getConditionStatus());
         if (request.getDescription() != null) collateral.setDescription(request.getDescription());
+        if (request.getCollateralImagePath() != null) collateral.setCollateralImagePath(request.getCollateralImagePath());
         if (request.getAssetDetails() != null) collateral.setAssetDetails(request.getAssetDetails());
 
-        return collateralMapper.toResponse(collateralRepository.save(collateral));
+        try {
+            Collateral savedCollateral = collateralRepository.save(collateral);
+            List<CollateralImageResponse> savedImages = saveImages(savedCollateral, collateralImages);
+            if (savedCollateral.getCollateralImagePath() == null && !savedImages.isEmpty()) {
+                savedCollateral.setCollateralImagePath(savedImages.get(0).getFilePath());
+                collateralRepository.save(savedCollateral);
+            }
+            saveDocuments(savedCollateral, documents, documentNames);
+            CollateralResponse response = mapWithDocuments(savedCollateral);
+            response.setImages(getImagesByCollateralId(savedCollateral.getId()));
+            return response;
+        } catch (IOException exception) {
+            throw new BadRequestException("Unable to store collateral file: " + exception.getMessage());
+        }
     }
 
     @Override
     @Transactional
     public void deleteCollateral(Long id) {
-        collateralRepository.delete(findCollateralById(id));
+        Collateral collateral = findCollateralById(id);
+        getImagesByCollateralId(id).forEach(image -> fileStorageService.deleteFile(image.getFilePath()));
+        getDocumentsByCollateralId(id).forEach(document -> fileStorageService.deleteFile(document.getFilePath()));
+        collateralImageRepository.deleteByCollateralId(id);
+        collateralDocumentRepository.deleteByCollateralId(id);
+        collateralRepository.delete(collateral);
     }
 
     @Override
@@ -154,28 +217,16 @@ public class CollateralServiceImpl implements CollateralService {
 
     @Override
     @Transactional
-    public CollateralDocumentResponse uploadDocument(Long collateralId, String documentType, MultipartFile file) throws IOException {
+    public CollateralDocumentResponse uploadDocument(Long collateralId, String documentName, MultipartFile file) throws IOException {
         Collateral collateral = findCollateralById(collateralId);
 
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("File is required");
         }
-        if (documentType == null || documentType.isBlank()) {
-            throw new BadRequestException("Document type is required");
-        }
 
         String filePath = fileStorageService.storeFile(file, "collaterals/" + collateralId);
 
-        CollateralDocument document = new CollateralDocument();
-        document.setCollateral(collateral);
-        document.setDocumentType(documentType);
-        document.setOriginalFileName(file.getOriginalFilename());
-        document.setStoredFileName(filePath);
-        document.setFilePath(filePath);
-        document.setMimeType(file.getContentType());
-        document.setFileSize(file.getSize());
-
-        return collateralMapper.toDocumentResponse(collateralDocumentRepository.save(document));
+        return collateralMapper.toDocumentResponse(saveDocument(collateral, resolveDocumentName(documentName, file), file, filePath));
     }
 
     @Override
@@ -194,6 +245,39 @@ public class CollateralServiceImpl implements CollateralService {
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found"));
         fileStorageService.deleteFile(document.getFilePath());
         collateralDocumentRepository.delete(document);
+    }
+
+    @Override
+    @Transactional
+    public CollateralImageResponse uploadImage(Long collateralId, MultipartFile file) throws IOException {
+        Collateral collateral = findCollateralById(collateralId);
+        List<CollateralImageResponse> images = saveImages(collateral, List.of(file));
+        if (images.isEmpty()) {
+            throw new BadRequestException("Image file is required");
+        }
+        if (collateral.getCollateralImagePath() == null) {
+            collateral.setCollateralImagePath(images.get(0).getFilePath());
+            collateralRepository.save(collateral);
+        }
+        return images.get(0);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CollateralImageResponse> getImagesByCollateralId(Long collateralId) {
+        findCollateralById(collateralId);
+        return collateralImageRepository.findByCollateralIdOrderByUploadedAtDesc(collateralId).stream()
+                .map(collateralMapper::toImageResponse)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public void deleteImage(Long imageId) {
+        CollateralImage image = collateralImageRepository.findById(imageId)
+                .orElseThrow(() -> new ResourceNotFoundException("Collateral image not found"));
+        fileStorageService.deleteFile(image.getFilePath());
+        collateralImageRepository.delete(image);
     }
 
     private Loan findLoanById(Long id) {
@@ -228,6 +312,106 @@ public class CollateralServiceImpl implements CollateralService {
             }
         }
         throw new BadRequestException("Unable to generate a unique collateral number");
+    }
+
+    private String storeCollateralImage(MultipartFile file, Long collateralId) throws IOException {
+        if (file == null || file.isEmpty()) return null;
+        String contentType = file.getContentType();
+        if (contentType == null || !contentType.toLowerCase().startsWith("image/")) {
+            throw new BadRequestException("Collateral image must be an image file");
+        }
+        return fileStorageService.storeFile(file, "collaterals/" + collateralId + "/images");
+    }
+
+    private List<CollateralImageResponse> saveImages(Collateral collateral, List<MultipartFile> images) throws IOException {
+        List<MultipartFile> validImages = nonEmptyFiles(images);
+        if (validImages.isEmpty()) {
+            return List.of();
+        }
+        long existingImageCount = collateralImageRepository.countByCollateralId(collateral.getId());
+        if (existingImageCount + validImages.size() > MAX_COLLATERAL_IMAGES) {
+            throw new BadRequestException("A collateral can have a maximum of 5 images");
+        }
+
+        List<CollateralImageResponse> responses = new ArrayList<>();
+        for (MultipartFile file : validImages) {
+            String filePath = storeCollateralImage(file, collateral.getId());
+            CollateralImage image = new CollateralImage();
+            image.setCollateral(collateral);
+            image.setOriginalFileName(file.getOriginalFilename());
+            image.setStoredFileName(filePath);
+            image.setFilePath(filePath);
+            image.setMimeType(file.getContentType());
+            image.setFileSize(file.getSize());
+            responses.add(collateralMapper.toImageResponse(collateralImageRepository.save(image)));
+        }
+        return responses;
+    }
+
+    private List<MultipartFile> nonEmptyFiles(List<MultipartFile> files) {
+        if (files == null || files.isEmpty()) {
+            return List.of();
+        }
+        return files.stream()
+                .filter(file -> file != null && !file.isEmpty())
+                .toList();
+    }
+
+    private List<CollateralDocumentResponse> saveDocuments(Collateral collateral, List<MultipartFile> documents, List<String> documentNames) throws IOException {
+        List<CollateralDocumentResponse> responses = new ArrayList<>();
+        if (documents == null || documents.isEmpty()) {
+            return responses;
+        }
+        for (int index = 0; index < documents.size(); index++) {
+            MultipartFile file = documents.get(index);
+            if (file == null || file.isEmpty()) {
+                continue;
+            }
+            String filePath = fileStorageService.storeFile(file, "collaterals/" + collateral.getId());
+            responses.add(collateralMapper.toDocumentResponse(saveDocument(collateral, resolveDocumentName(documentNames, index, file), file, filePath)));
+        }
+        return responses;
+    }
+
+    private CollateralDocument saveDocument(Collateral collateral, String documentName, MultipartFile file, String filePath) {
+        CollateralDocument document = new CollateralDocument();
+        document.setCollateral(collateral);
+        document.setDocumentName(documentName);
+        document.setOriginalFileName(file.getOriginalFilename());
+        document.setStoredFileName(filePath);
+        document.setFilePath(filePath);
+        document.setMimeType(file.getContentType());
+        document.setFileSize(file.getSize());
+        return collateralDocumentRepository.save(document);
+    }
+
+    private String resolveDocumentName(List<String> documentNames, int index, MultipartFile file) {
+        if (documentNames != null && index < documentNames.size()) {
+            return resolveDocumentName(documentNames.get(index), file);
+        }
+        return resolveDocumentName(null, file);
+    }
+
+    private String resolveDocumentName(String documentName, MultipartFile file) {
+        if (documentName != null && !documentName.isBlank()) {
+            return documentName;
+        }
+        String originalFilename = file.getOriginalFilename();
+        if (originalFilename != null && !originalFilename.isBlank()) {
+            return originalFilename;
+        }
+        return "Collateral Document";
+    }
+
+    private CollateralResponse mapWithDocuments(Collateral collateral) {
+        CollateralResponse response = collateralMapper.toResponse(collateral);
+        response.setImages(collateralImageRepository.findByCollateralIdOrderByUploadedAtDesc(collateral.getId()).stream()
+                .map(collateralMapper::toImageResponse)
+                .toList());
+        response.setDocuments(collateralDocumentRepository.findByCollateralIdOrderByUploadedAtDesc(collateral.getId()).stream()
+                .map(collateralMapper::toDocumentResponse)
+                .toList());
+        return response;
     }
 
     private void validateCreateRequest(CreateCollateralRequest request) {

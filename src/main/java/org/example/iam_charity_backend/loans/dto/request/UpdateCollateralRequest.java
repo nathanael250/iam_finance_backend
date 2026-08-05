@@ -18,5 +18,6 @@ public class UpdateCollateralRequest {
     private LocalDate valuationDate;
     private String conditionStatus;
     private String description;
+    private String collateralImagePath;
     private Map<String, Object> assetDetails;
 }

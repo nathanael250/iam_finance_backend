@@ -15,6 +15,7 @@ public class CreateLoanDisbursementRequest {
     private BigDecimal amount;
     private LocalDateTime disbursementDate;
     private DisbursementPaymentMethod paymentMethod;
+    private Long sourceAccountId;
     private String referenceNumber;
     private String notes;
     private Long disbursedById;

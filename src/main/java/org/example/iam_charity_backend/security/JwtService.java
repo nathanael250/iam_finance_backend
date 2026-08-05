@@ -4,6 +4,7 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.example.iam_charity_backend.users.entity.User;
+import org.example.iam_charity_backend.rbac.service.RbacService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -16,13 +17,16 @@ public class JwtService {
 
     private final SecretKey signingKey;
     private final long expirationMs;
+    private final RbacService rbacService;
 
     public JwtService(
             @Value("${app.jwt.secret}") String secret,
-            @Value("${app.jwt.expiration-ms}") long expirationMs
+            @Value("${app.jwt.expiration-ms}") long expirationMs,
+            RbacService rbacService
     ) {
         this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expirationMs = expirationMs;
+        this.rbacService = rbacService;
     }
 
     public String generateToken(User user) {
@@ -33,6 +37,7 @@ public class JwtService {
                 .subject(user.getEmail())
                 .claim("userId", user.getId())
                 .claim("role", user.getRole().getName())
+                .claim("permissions", rbacService.getEffectivePermissionCodes(user.getId()))
                 .issuedAt(now)
                 .expiration(expiresAt)
                 .signWith(signingKey)

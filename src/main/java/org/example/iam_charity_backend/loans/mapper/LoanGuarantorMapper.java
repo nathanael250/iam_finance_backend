@@ -24,6 +24,7 @@ public class LoanGuarantorMapper {
         response.setOccupation(guarantor.getOccupation());
         response.setEmployerName(guarantor.getEmployerName());
         response.setRelationshipToBorrower(guarantor.getRelationshipToBorrower());
+        response.setStatus(guarantor.getStatus());
         response.setPhoto(guarantor.getPhoto());
         response.setDescription(guarantor.getDescription());
         response.setFile(guarantor.getFile());
